@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   BarChart,
+  LabelList,
   Bar,
   XAxis,
   YAxis,
@@ -10,6 +11,20 @@ import {
 import { ArrowUpRight } from "lucide-react";
 import { signs, type Insights, type Sign } from "./api";
 import { Tag } from "./detail";
+function suggestions(lines: string[]) {
+  const seen = new Set<string>();
+  return [...new Set(lines)]
+    .filter((line) => {
+      const topic =
+        /\bpric(?:e|ing)\b/i.test(line) && /\bvalue\b/i.test(line)
+          ? "pricing and value"
+          : line;
+      if (seen.has(topic)) return false;
+      seen.add(topic);
+      return true;
+    })
+    .slice(0, 2);
+}
 export default function Charts({
   stats,
   open,
@@ -23,8 +38,15 @@ export default function Charts({
     <>
       <section className="panel">
         <div className="row">
-          <h2>{stats.total} reviews</h2>
-          {prev && <small>Previous period · {prev.total} reviews</small>}
+          <h2>
+            {stats.total} {stats.total === 1 ? "review" : "reviews"}
+          </h2>
+          {prev && (
+            <small>
+              Previous period · {prev.total}{" "}
+              {prev.total === 1 ? "review" : "reviews"}
+            </small>
+          )}
         </div>
         <div className="metrics">
           {signs.map((sign) => (
@@ -33,7 +55,7 @@ export default function Charts({
               <b>{stats.counts[sign] ?? 0}</b>
               <small>
                 {Math.round((100 * (stats.counts[sign] ?? 0)) / stats.total)}%
-                of reviews
+                of {stats.total === 1 ? "1 review" : "reviews"}
                 {prev && prev.total > 0 && (
                   <span className="block">
                     Prior · {prev.counts[sign] ?? 0} / {prev.total}
@@ -48,7 +70,7 @@ export default function Charts({
         <div className="row">
           <h2>Most mentioned attributes</h2>
           <button onClick={() => toggle(!share)}>
-            Show {share ? "volume" : "share"}
+            Show {share ? "counts" : "percentages"}
           </button>
         </div>
         <small>
@@ -62,6 +84,7 @@ export default function Charts({
           height={stats.attributes.length * 44 + 48}
         >
           <BarChart
+            margin={{ right: 54 }}
             layout="vertical"
             data={stats.attributes.map((g) => ({
               ...g,
@@ -86,7 +109,14 @@ export default function Charts({
               barSize={16}
               radius={[0, 4, 4, 0]}
               isAnimationActive={false}
-            />
+            >
+              <LabelList
+                dataKey="value"
+                position="right"
+                fill="#334155"
+                formatter={(value) => String(value) + (share ? "%" : "")}
+              />
+            </Bar>
             <Tooltip />
           </BarChart>
         </ResponsiveContainer>
@@ -102,9 +132,11 @@ export default function Charts({
                 <th>Attribute</th>
                 <th>Mentions</th>
                 {signs.map((s) => (
-                  <th key={s}>{s}</th>
+                  <th key={s}>
+                    <Tag sign={s} />
+                  </th>
                 ))}
-                <th>Recurring</th>
+                <th>Recurring praise or complaints</th>
               </tr>
             </thead>
             <tbody>
@@ -113,29 +145,45 @@ export default function Charts({
                   <td>{g.label}</td>
                   <td>
                     <button onClick={() => open(g.id)}>
-                      {g.mentions} / {stats.total}
+                      {g.mentions} (
+                      {Math.round((100 * g.mentions) / stats.total)}%)
                     </button>
                   </td>
                   {signs.map((s) => (
                     <td key={s}>
-                      <button
-                        aria-label={g.label + " " + s}
-                        disabled={!g.counts[s]}
-                        onClick={() => open(g.id, s)}
-                      >
-                        {g.counts[s] ?? 0} / {g.mentions}
-                      </button>
+                      {g.counts[s] ? (
+                        <button
+                          className={s}
+                          aria-label={g.label + " " + s}
+                          onClick={() => open(g.id, s)}
+                        >
+                          {g.counts[s]}
+                        </button>
+                      ) : (
+                        <span className="zero">0</span>
+                      )}
                     </td>
                   ))}
-                  <td>{g.recurring.join(", ") || "—"}</td>
+                  <td>
+                    {g.recurring.length ? (
+                      <div className="line">
+                        {g.recurring.map((sign) => (
+                          <Tag key={sign} sign={sign} />
+                        ))}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <small>
-          Recurring means at least two different reviews with the same sign.
-          Mixed is counted separately.
+          Mentions show the share of all reviews. Recurring praise or complaints
+          require at least two positive or two negative reviews for that
+          attribute.
         </small>
       </section>
       {stats.attributes
@@ -145,12 +193,14 @@ export default function Charts({
             <div className="row">
               <h3>{g.label} · recurring complaint</h3>
               <button onClick={() => open(g.id, "Negative")}>
-                Verify <ArrowUpRight size={16} />
+                View reviews <ArrowUpRight size={16} />
               </button>
             </div>
-            {[...new Set(g.suggestions)].slice(0, 2).map((x) => (
-              <p key={x}>{x}</p>
-            ))}
+            <ul className="suggestions">
+              {suggestions(g.suggestions).map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
           </section>
         ))}
     </>
