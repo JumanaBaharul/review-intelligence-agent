@@ -4,8 +4,8 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
-def check(url="http://127.0.0.1:8001"):
-    credentials = json.loads(Path("private/login.json").read_text())
+def check(url="http://127.0.0.1:8001", credentials=None):
+    credentials = credentials or json.loads(Path("private/login.json").read_text())
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
         p = browser.new_page(
@@ -32,7 +32,7 @@ def check(url="http://127.0.0.1:8001"):
         btn("Cleanliness Negative").focus()
         p.keyboard.press("Enter")
         expect(p.locator(".list button")).to_have_count(2)
-        btn("Reset").click()
+        btn("Clear filters").click()
         btn("Import Excel").click()
         p.locator("input[type=file]").set_input_files("samples/Cedar.xlsx")
         btn("Preview workbook").click()
@@ -45,16 +45,18 @@ def check(url="http://127.0.0.1:8001"):
         p.keyboard.press("Escape")
         expect(btn("New review")).to_be_focused()
         btn("Exports").click()
-        p.get_by_role("checkbox").first.check()
-        p.get_by_role("checkbox").nth(1).check()
+        p.locator("tbody").get_by_role("checkbox").first.check()
+        p.locator("tbody").get_by_role("checkbox").nth(1).check()
+        p.screenshot(path="docs/screens/exports.png", full_page=True)
         with p.expect_download() as combined:
-            btn("Export selected (2)").click()
+            btn("Export to Excel (2)").click()
         assert not combined.value.failure()
         with p.expect_download() as result:
-            p.get_by_text("Download Excel").first.click()
+            p.get_by_text("Download").first.click()
         assert not result.value.failure()
         btn("Attributes").click()
         expect(p.get_by_text("Food Quality", exact=True).first).to_be_visible()
+        p.screenshot(path="docs/screens/attributes.png", full_page=True)
         btn("Reviews").click()
         p.set_viewport_size({"width": 320, "height": 760})
         p.locator(".list button").filter(has_text="R103").click()
@@ -65,6 +67,16 @@ def check(url="http://127.0.0.1:8001"):
         btn("Back to results").click()
         p.get_by_label("Brand", exact=True).select_option("b2")
         expect(p.locator(".list button").filter(has_text="R104")).to_be_visible()
+        for brand, sample in [
+            ("b3", "HARBOR"),
+            ("b4", "ASPEN"),
+            ("b5", "JUNIPER"),
+            ("b6", "PINE"),
+        ]:
+            p.get_by_label("Brand", exact=True).select_option(brand)
+            expect(
+                p.locator(".list button").filter(has_text=f"SAMPLE-{sample}-01")
+            ).to_be_visible()
         btn("Sign out").click()
         expect(btn("Sign in")).to_be_visible()
         assert not errors

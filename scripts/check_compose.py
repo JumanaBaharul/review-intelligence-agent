@@ -1,5 +1,7 @@
 """Build and test a disposable project, isolated from local credentials."""
 
+import argparse
+import json
 import os
 import secrets
 import subprocess
@@ -8,7 +10,7 @@ import time
 import httpx
 
 
-def verify():
+def verify(browser=False):
     env = dict(
         os.environ,
         MIGRATION_PASSWORD=secrets.token_hex(24),
@@ -18,9 +20,9 @@ def verify():
     )
     project = "lenscheck" + secrets.token_hex(6)
 
-    def compose(*args):
-        subprocess.run(
-            [
+    def compose(*args, capture=False):
+        return subprocess.run(
+            args=[
                 "docker",
                 "compose",
                 "--env-file",
@@ -34,6 +36,7 @@ def verify():
                 *args,
             ],
             check=True,
+            stdout=subprocess.PIPE if capture else None,
             env=env,
         )
 
@@ -57,10 +60,19 @@ def verify():
             .raise_for_status()
             .json()["database"]
         )
+        if browser:
+            from tests.browser import check
+
+            login = compose(
+                "exec", "-T", "app", "cat", "private/login.json", capture=True
+            )
+            check("http://127.0.0.1:18001", json.loads(login.stdout))
         print("Isolated startup verified")
     finally:
         compose("down", "--rmi", "local")
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--browser", action="store_true")
+    verify(parser.parse_args().browser)
