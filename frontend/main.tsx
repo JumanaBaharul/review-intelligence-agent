@@ -1,3 +1,4 @@
+import { reviewDate } from "./dates";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -11,7 +12,6 @@ import {
   LogOut,
   Store as Shop,
   Search,
-  ChevronRight,
 } from "lucide-react";
 import {
   call,
@@ -25,9 +25,9 @@ import {
   type Job,
   type Insights,
 } from "./api";
-import { Detail, Tag } from "./detail";
+import { Detail, Tag, Rating, languageName } from "./detail";
 import { lazy, Suspense } from "react";
-import { History, Editor, Intake } from "./views";
+import { History, Editor, Intake, OriginFilter } from "./views";
 import { Modal } from "./components/ui/dialog";
 import "./style.css";
 const Charts = lazy(() => import("./charts"));
@@ -65,10 +65,29 @@ function App() {
     [loading, setLoading] = useState(false);
   const [start, setStart] = useState(""),
     [end, setEnd] = useState(""),
+    [origin, setOrigin] = useState(""),
     [lang, setLanguage] = useState(""),
     [sign, setSign] = useState(""),
     [attr, setAttribute] = useState(""),
     [search, setSearch] = useState("");
+  const [categories, setCategories] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    for (const { brand_id } of brands) {
+      call<Page<Store>>("stores?brand_id=" + encodeURIComponent(brand_id))
+        .then(({ items }) => {
+          const label = [
+            ...new Set(items.map((store) => store.business_category)),
+          ].join(", ");
+          if (active)
+            setCategories((current) => ({ ...current, [brand_id]: label }));
+        })
+        .catch(() => {}); // Keep the brand selectable if its category is unavailable.
+    }
+    return () => {
+      active = false;
+    };
+  }, [brands]);
   const brand = brands.find((b) => b.brand_id === bid),
     store = stores.find((s) => s.store_id === sid && s.brand_id === bid);
   const refresh = () => bump((v) => v + 1);
@@ -88,6 +107,7 @@ function App() {
     setStart("");
     setEnd("");
     setLanguage("");
+    setOrigin("");
     setReviews([]);
     setJobs([]);
     setInsights(undefined);
@@ -118,14 +138,14 @@ function App() {
         .then((p) => {
           if (live) {
             setBrands(p.items);
-            if (!bid) brandId(p.items[0]?.brand_id ?? "");
+            brandId((current) => current || (p.items[0]?.brand_id ?? ""));
           }
         })
         .catch((e) => warn(e.message));
     return () => {
       live = false;
     };
-  }, [actor, epoch, bid]);
+  }, [actor, epoch]);
   useEffect(() => {
     let live = true;
     if (bid && actor)
@@ -133,18 +153,23 @@ function App() {
         .then((p) => {
           if (live) {
             setStores(p.items);
-            if (!sid) storeId(p.items[0]?.store_id ?? "");
+            storeId((current) => current || (p.items[0]?.store_id ?? ""));
           }
         })
         .catch((e) => warn(e.message));
     return () => {
       live = false;
     };
-  }, [bid, sid, actor, epoch]);
-  const query = new URLSearchParams({ brand_id: bid, store_id: sid });
+  }, [bid, actor, epoch]);
+  const query = new URLSearchParams({
+    brand_id: bid,
+    store_id: sid,
+    all_stores: "true",
+  });
   const scope = query.toString();
   if (start) query.set("start", start);
   if (end) query.set("end", end);
+  if (origin) query.set("sample", String(origin === "sample"));
   if (lang) query.set("language", lang);
   if (attr) query.set("attribute", attr);
   if (sign) query.set("sentiment", sign);
@@ -273,11 +298,6 @@ function App() {
             </button>
           ))}
         </nav>
-        <footer>
-          Review intelligence
-          <br />
-          Sandbox · v1.0
-        </footer>
       </aside>
       <div className="workspace">
         <header>
@@ -288,6 +308,7 @@ function App() {
               disabled={busy}
               value={bid}
               onChange={(e) => {
+                if (e.target.value === bid) return;
                 reset();
                 setStores([]);
                 storeId("");
@@ -297,28 +318,18 @@ function App() {
               {brands.map((b) => (
                 <option key={b.brand_id} value={b.brand_id}>
                   {b.brand_name}
-                </option>
-              ))}
-            </select>
-            <ChevronRight size={16} />
-            <select
-              aria-label="Store"
-              disabled={busy}
-              value={sid}
-              onChange={(e) => {
-                reset();
-                storeId(e.target.value);
-              }}
-            >
-              {stores.map((s) => (
-                <option key={s.store_id} value={s.store_id}>
-                  {s.business_name}
+                  {categories[b.brand_id] && " - " + categories[b.brand_id]}
                 </option>
               ))}
             </select>
           </div>
           <div className="line">
-            <small>Sandbox · {actor.actor}</small>
+            <small className="line">
+              <span className="avatar" aria-hidden="true">
+                {actor.actor[0].toUpperCase()}
+              </span>
+              {actor.actor}
+            </small>
             <button
               aria-label="Sign out"
               onClick={() =>
@@ -336,9 +347,6 @@ function App() {
           <div className="row heading">
             <div>
               <h1>{view}</h1>
-              <small>
-                {store?.business_category} · {store?.business_name}
-              </small>
             </div>
             {view === "Reviews" && store && (
               <div className="line">
@@ -372,7 +380,7 @@ function App() {
                 />
               </label>
               <label>
-                Through
+                To
                 <input
                   type="date"
                   value={end}
@@ -396,10 +404,20 @@ function App() {
                 >
                   <option value="">All languages</option>
                   {brand?.supported_languages.map((v) => (
-                    <option key={v}>{v}</option>
+                    <option key={v} value={v}>
+                      {languageName(v)}
+                    </option>
                   ))}
                 </select>
               </label>
+              <OriginFilter
+                value={origin}
+                change={(value) => {
+                  pick("");
+                  setHistoric(undefined);
+                  setOrigin(value);
+                }}
+              />
               {view === "Reviews" && (
                 <>
                   <label>
@@ -421,7 +439,7 @@ function App() {
                     </select>
                   </label>
                   <label>
-                    {attr ? "Aspect" : "Overall"} sentiment
+                    {attr ? "Attribute" : "Overall"} sentiment
                     <select
                       value={sign}
                       onChange={(e) => {
@@ -444,9 +462,10 @@ function App() {
                   setStart("");
                   setEnd("");
                   setLanguage("");
+                  setOrigin("");
                 }}
               >
-                Reset
+                Clear filters
               </button>
             </div>
           )}
@@ -480,17 +499,25 @@ function App() {
                       pick(x.analysis_id);
                     }}
                   >
-                    <div className="row">
-                      <b>{x.review_id}</b>
-                      <Tag sign={x.overall_sentiment} />
-                    </div>
                     <p dir="auto" lang={x.language}>
                       {x.review_text}
                     </p>
-                    <small>
-                      {(x.review_date ?? x.processed_at).slice(0, 10)} ·{" "}
-                      {x.attributes.length} attributes · {x.language}
+                    <small className="line">
+                      <Rating value={x.star_rating} /> ·{" "}
+                      {reviewDate(x.review_date ?? x.processed_at)} ·{" "}
+                      {x.attributes.length}{" "}
+                      {x.attributes.length === 1 ? "attribute" : "attributes"} ·{" "}
+                      {languageName(x.language)}
                     </small>
+                    <div className="row review-meta">
+                      <small className="review-ref line">
+                        ID {x.review_id}{" "}
+                        {x.provenance.origin === "Synthetic" && (
+                          <span className="sample-label">Sample</span>
+                        )}
+                      </small>
+                      <Tag sign={x.overall_sentiment} />
+                    </div>
                   </button>
                 ))}
                 {!matches.length && !loading && (
@@ -513,6 +540,38 @@ function App() {
                     Back to results
                   </button>
                   <Detail key={active.analysis_id} x={active} />
+                  {actor.roles.includes("editor") &&
+                    (active.overall_confidence == null ||
+                      active.attributes.some(
+                        (item) => item.sentiment_confidence == null,
+                      )) && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              "Run a new AI analysis for " +
+                                active.review_id +
+                                " to request missing confidence scores? This sends masked review text and business context to the AI provider and uses live quota. Only continue with synthetic data.",
+                            )
+                          )
+                            return;
+                          run(async () => {
+                            await call(
+                              "analyses/" +
+                                encodeURIComponent(active.analysis_id) +
+                                "/rescore",
+                              {},
+                            );
+                            setHistoric(undefined);
+                            refresh();
+                            setView("Exports");
+                          });
+                        }}
+                      >
+                        Request missing scores
+                      </button>
+                    )}
                   {active.source === "manual" && (
                     <button
                       onClick={() => {
@@ -552,10 +611,10 @@ function App() {
             ))}
           {view === "Attributes" && store && brand && (
             <Editor
+              admin={actor.roles.includes("admin")}
               key={scope + store.config_version + brand.config_version}
               store={store}
               brand={brand}
-              run={run}
               refresh={refresh}
             />
           )}
@@ -563,13 +622,19 @@ function App() {
             (jobs.length ? (
               <History
                 key={scope}
+                brandId={bid}
                 jobs={jobs}
+                reviews={reviews}
                 run={run}
                 refresh={refresh}
                 view={(id) =>
                   run(async () => {
                     const a = await call<Analysis>("analyses/" + id);
                     clear();
+                    setOrigin("");
+                    setStart("");
+                    setEnd("");
+                    setLanguage("");
                     setHistoric(a);
                     setView("Reviews");
                   })
@@ -589,10 +654,18 @@ function App() {
               {alert}
               <fieldset disabled={busy}>
                 <Intake
-                  store={store}
+                  store={
+                    mode === "Revise review"
+                      ? (stores.find(
+                          (s) => s.store_id === revisionTarget?.store_id,
+                        ) ?? store)
+                      : store
+                  }
                   mode={mode}
                   run={run}
-                  original={mode === "Revise review" ? revisionTarget : undefined}
+                  original={
+                    mode === "Revise review" ? revisionTarget : undefined
+                  }
                   done={() => {
                     setModal("");
                     clear();
