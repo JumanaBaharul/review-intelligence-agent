@@ -18,7 +18,8 @@ jobs:
       - run: docker compose up -d --wait db
       - run: pip install -r requirements.txt
       - run: alembic upgrade head
-      - run: ruff check .
+      - run: python -m scripts.provision && python -m scripts.demo
+      - run: ruff check . && ruff format --check .
       - run: python -m pytest -q
       - run: npm ci && npm run lint && npm run build
       - run: python -m backend.main && git diff --exit-code docs/openapi.json

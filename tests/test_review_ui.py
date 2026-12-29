@@ -91,6 +91,22 @@ def test_sample_filter_and_rescore(client):
         )
 
     assert step(scored, tenant)
+    # Legacy writes in one transaction share the same creation time.
+    query(c, "update results set created=now() where t=:t", t=tenant)
     result = api.get("/v1/analyses" + args + "&sample=true").json()["items"][0]
     assert result["overall_confidence"] == 0.91
     assert api.get("/v1/analyses/" + aid).json()["overall_confidence"] is None
+
+
+def test_demo_all_brands(client):
+    from scripts.demo import install
+
+    api, tenant, c = client
+    actor = query(
+        c, "select actor from grants where t=:t limit 1", t=tenant
+    ).scalar_one()
+    for _ in range(2):
+        install(c, tenant, actor)
+    for i, expected in enumerate([5, 2, 3, 3, 3, 3], 1):
+        args = f"?brand_id=b{i}&store_id=s1&all_stores=true&sample=true"
+        assert api.get("/v1/insights" + args).json()["total"] == expected

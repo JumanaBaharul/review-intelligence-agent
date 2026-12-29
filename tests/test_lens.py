@@ -144,6 +144,8 @@ def test_invalid(bad):
 
 @pytest.fixture
 def client(monkeypatch):
+    # Standalone by default even when the local server is integrated.
+    monkeypatch.setenv("INTEGRATED", "0")
     from backend import access, jobs, main
 
     with engine.connect() as c:
