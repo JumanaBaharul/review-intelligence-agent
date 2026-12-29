@@ -81,6 +81,7 @@ def identity(c, a, csrf):
         schema_version="1.0",
         actor=a["actor"],
         roles=a["roles"],
+        can_edit_store="admin" in a["roles"] and os.getenv("INTEGRATED") != "1",
         csrf_token=csrf,
         scopes=[
             dict(x)

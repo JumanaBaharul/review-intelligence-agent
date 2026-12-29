@@ -1,6 +1,11 @@
 export type Sign = "Positive" | "Negative" | "Neutral" | "Mixed";
 export const signs: Sign[] = ["Positive", "Mixed", "Neutral", "Negative"];
-export type Actor = { actor: string; csrf_token: string; roles: string[] };
+export type Actor = {
+  can_edit_store?: boolean;
+  actor: string;
+  csrf_token: string;
+  roles: string[];
+};
 export type Node = {
   id: string;
   label: string;
@@ -45,6 +50,7 @@ export type Aspect = {
   recommended_improvement_area: string | null;
 };
 export type Analysis = {
+  store_id: string;
   analysis_id: string;
   review_ref: string;
   revision: number;
@@ -74,6 +80,7 @@ export type Analysis = {
   };
 };
 export type Job = {
+  sample: boolean;
   job_id: string;
   created: string;
   status: string;
@@ -135,11 +142,9 @@ export async function call<T>(
   const res = await fetch("/v1/" + path, { headers, method, body });
   if (!res.ok) {
     const e = (await res.json()).error;
-    throw Error(
-      (e?.message ?? "Request failed") + " · " + (e?.trace_id ?? res.status),
-    );
+    throw Error(e?.message ?? "Request failed");
   }
-  if (path === "exports") return (await res.blob()) as T;
+  if (path.split("?")[0] === "exports") return (await res.blob()) as T;
   return res.json();
 }
 export function business(store: Store) {

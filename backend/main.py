@@ -400,19 +400,48 @@ def owned(c, a, j):
     return x
 
 
+def listing_scope(c, actor, brand_id, store_id, all_stores):
+    location = scope(c, actor, brand_id, store_id)
+    stores = [store_id]
+    if all_stores:
+        stores = [
+            row["s"]
+            for row in rows(
+                c,
+                "select s from grants where t=:t and b=:b and actor=:actor",
+                t=location["t"],
+                b=brand_id,
+                actor=actor["actor"],
+            )
+        ]
+    return dict(t=location["t"], b=brand_id, stores=stores)
+
+
 @api.get("/jobs")
 def jobs(
-    req: Request, brand_id: str, store_id: str, cursor: Cursor = 0, limit: Limit = 20
+    req: Request,
+    brand_id: str,
+    store_id: str,
+    cursor: Cursor = 0,
+    limit: Limit = 20,
+    all_stores: bool = False,
 ):
     with session(req) as (c, a):
-        p = scope(c, a, brand_id, store_id)
+        p = listing_scope(c, a, brand_id, store_id, all_stores)
         ids = rows(
             c,
-            "select id from jobs where t=:t and b=:b and s=:s order by created desc",
+            """select j.id, exists (
+                select 1 from tasks q join results z on q.result=z.id
+                where q.job=j.id and z.body->'provenance'->>'origin'='Synthetic'
+            ) as sample from jobs j where t=:t and b=:b
+            and s in (select jsonb_array_elements_text(cast(:stores as jsonb)))
+            order by created desc,id""",
             **p,
         )
         result = page(ids, cursor, limit)
-        result["items"] = [report(c, x["id"]) for x in result["items"]]
+        result["items"] = [
+            dict(report(c, x["id"]), sample=x["sample"]) for x in result["items"]
+        ]
         return result
 
 
@@ -441,14 +470,16 @@ def retry(req: Request, j: str, x: Root) -> Job:
         return mutate(c, a, req, x.model_dump(), action)
 
 
-def latest(c, p):
+def latest(c, p, sample):
     return [
         x["body"]
         for x in rows(
             c,
-            """select body from (select distinct on(ref) ref,body,created from results where t=:t and b=:b and s=:s order by ref,rev desc,created desc) q order by created desc,ref""",
+            """select body from (select distinct on(ref) ref,body,created from results where t=:t and b=:b and s in (select jsonb_array_elements_text(cast(:stores as jsonb))) order by ref,rev desc,created desc) q order by created desc,ref""",
             **p,
         )
+        if sample is None
+        or (x["body"]["provenance"]["origin"] == "Synthetic") == sample
     ]
 
 
@@ -457,6 +488,8 @@ def analyses(
     req: Request,
     brand_id: str,
     store_id: str,
+    all_stores: bool = False,
+    sample: bool | None = None,
     start: date | None = None,
     end: date | None = None,
     attribute: str | None = None,
@@ -468,7 +501,7 @@ def analyses(
     with session(req) as (c, a):
         return page(
             filtered(
-                latest(c, scope(c, a, brand_id, store_id)),
+                latest(c, listing_scope(c, a, brand_id, store_id, all_stores), sample),
                 start,
                 end,
                 attribute,
@@ -499,6 +532,8 @@ def insights(
     req: Request,
     brand_id: str,
     store_id: str,
+    all_stores: bool = False,
+    sample: bool | None = None,
     start: date | None = None,
     end: date | None = None,
     attribute: str | None = None,
@@ -508,7 +543,7 @@ def insights(
 ):
     with session(req) as (c, a):
         return trends(
-            latest(c, scope(c, a, brand_id, store_id)),
+            latest(c, listing_scope(c, a, brand_id, store_id, all_stores), sample),
             start,
             end,
             attribute,
@@ -522,10 +557,13 @@ class Export(Root):
     job_ids: list[ID] = Field(min_length=1, max_length=100)
 
 
-def download(req, ids):
+def download(req, ids, brand_id=None):
     with session(req) as (c, a):
         jobs = [owned(c, a, j) for j in ids]
-        if len({(j["b"], j["s"]) for j in jobs}) != 1:
+        if brand_id is not None:
+            if any(j["b"] != brand_id for j in jobs):
+                fail(403)
+        elif len({(j["b"], j["s"]) for j in jobs}) != 1:
             fail(403)
 
         def select():
@@ -573,8 +611,8 @@ def export(req: Request, j: str):
 
 
 @api.post("/exports")
-def combined(req: Request, x: Export):
-    return download(req, x.job_ids)
+def combined(req: Request, x: Export, brand_id: str | None = None):
+    return download(req, x.job_ids, brand_id)
 
 
 app.include_router(api)
