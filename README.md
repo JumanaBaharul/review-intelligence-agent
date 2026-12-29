@@ -1,6 +1,6 @@
 # ReviewLens AI
 
-Find recurring praise and complaints, inspect the exact review clauses and export a two-sheet management report. Assignment 3 runs independently with PostgreSQL, a Python API and a React interface. The demo includes seven synthetic reviews with recorded Groq results.
+Find recurring praise and complaints, inspect the exact review clauses and export a two-sheet management report. Assignment 3 runs independently with PostgreSQL, a Python API and a React interface. The demo includes 19 synthetic reviews across five industries. Seven have archived Groq results and 12 use hand-written examples with no confidence scores.
 
 [Demo guide](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Evaluation](docs/EVALUATION.md) · [API snapshot](docs/openapi.json) · [Contract](docs/INTEGRATION_CONTRACT.md)
 
@@ -10,7 +10,7 @@ Find recurring praise and complaints, inspect the exact review clauses and expor
 
 A store manager can trace a recurring complaint back to individual clauses. ReviewLens applies an industry and brand taxonomy, identifies explicit and implicit mentions, and separates overall sentiment from each attribute's sentiment. It records confidence when available and keeps unmentioned attributes separate. The Excel report joins review summaries to attribute rows by review ID.
 
-**Try it offline.** Load the recorded demo below. In Cedar East, open Insights, filter Cleanliness to Negative and inspect the highlighted clause in R101. Compare the evidence with the [sample report](samples/ReviewLens-Sandbox.xlsx).
+**Try it offline.** Load the recorded demo below. In Cedar - Restaurant, open Insights, filter Cleanliness to Negative and inspect the highlighted clause in R101. Compare the evidence with the [sample report](samples/ReviewLens-Sandbox.xlsx).
 
 ## Architecture and repository map
 
@@ -94,12 +94,12 @@ python -m tests.browser
 
 # Optional checks with Vite running, then Docker available
 python -c "from tests.browser import check; check('http://127.0.0.1:5173')"
-python -m scripts.check_compose
+python -m scripts.check_compose --browser
 ```
 
 Pytest uses rolled-back database transactions and offline provider doubles. backend/main.py regenerates the OpenAPI snapshot. scripts/measure.py scores stored runs and regenerates the example export. Browser tests require Microsoft Edge, the running app and seeded demo data. They use only synthetic records, update docs/screens/ and do not submit a new review. The last command uses Docker, a disposable project on port 18001, temporary credentials, a PostgreSQL 17 image with no vector extension enabled, and no live model key. It removes only the test project and its local images.
 
-For an intentional live evaluation run `python -m scripts.evaluate 0` or `python -m scripts.live_smoke`. Keep both out of ordinary CI. Allow at least a minute between provider starts. A configured key does not guarantee provider availability. No fabricated result replaces an unavailable model.
+For an opt-in check across five industries run `python -m scripts.check_industries --live` with the database running and a configured key. This sends up to five synthetic reviews, records quota usage and checks each overall sentiment and target attribute. It leaves stored analyses untouched. Keep this out of CI. Allow at least a minute between provider starts. A configured key does not guarantee provider availability. No fabricated result replaces an unavailable model.
 
 ## Operating limits
 

@@ -1,6 +1,20 @@
-# Evaluation record · 28 December 2026
+# Evaluation record
 
-## Decision
+## Five-industry live check - 29 December 2026
+
+Ran `python -m scripts.check_industries --live` with lens-5 and openai/gpt-oss-120b. All five synthetic requests passed validation and matched both the expected overall sentiment and the target attribute sentiment.
+
+| Industry | Target | Overall and target result | Additional predictions |
+|---|---|---|---|
+| Restaurant | Taste | Positive | Food Quality, Positive |
+| Hospital | Cleanliness | Negative | None |
+| Retail | Product Availability | Negative | None |
+| Banking | Charges | Negative | None |
+| Automobile | Repair Cost | Positive | None |
+
+The restaurant result also tagged Food Quality. The check allows extra attributes, so it cannot establish precision. It exercises the provider and validation directly and leaves the review database unchanged apart from quota accounting. These five simple English examples do not measure multilingual accuracy, mixed sentiment or performance on unseen data. The offline demo is independent of this run.
+
+## Historical evaluation - 28 December 2026
 
 Suitable for a local synthetic Assignment 3 demonstration. Keep a human in the evidence review loop. An ironic wait produced an extra Service Quality prediction. A neutral banking event initially received a positive label. Model confidence is self-reported and uncalibrated.
 
@@ -39,9 +53,9 @@ Use `python -m scripts.evaluate 0` for a single opt-in current R101 call or supp
 
 The proposed 40-review study, fluent reviewer adjudication, independent holdout, production load, human explanation ratings and confidence calibration remain open. The seven-case sample covers restaurant and hospital contexts. The banking smoke is separate. Retail and automobile pack behavior was verified deterministically. No live quality inference should be drawn for those two industries.
 
-## Engineering verification
+## Historical engineering verification (28 December)
 
-On this Windows host, Python 3.12, Node 24, PostgreSQL 17 on 55432 and native PostgreSQL 16 on 55433 were exercised. Both databases reached lens_001. The final Pytest run passed 30 tests on each. A third 30-test run passed in disposable Linux Compose with a new PostgreSQL 17 database, fresh migration, demo provisioning and no model key. Counts are repeated executions of the same suite. Starlette warned about a deprecated HTTPX TestClient integration.
+On this Windows host, Python 3.12, Node 24, PostgreSQL 17 on 55432 and native PostgreSQL 16 on 55433 were exercised. Both databases reached lens_001. The original Pytest run passed 30 tests on each. A third 30-test run passed in disposable Linux Compose with a new PostgreSQL 17 database, fresh migration, demo provisioning and no model key. Counts are repeated executions of the same suite. Starlette warned about a deprecated HTTPX TestClient integration.
 
 Ruff, ESLint, strict TypeScript and production build passed. Vite reported third-party use-client directive warnings. Playwright in headless Microsoft Edge passed against both 8001 and 5173, including keyboard drilldown, focus return, two-job download, single-job download, import preview, brand switch, mobile Tamil at 320 px, logout and no page exceptions. Sibling UI and API ports had no listeners. All four integration contract hashes matched. GitHub Actions, full manual screen-reader testing, browser zoom audit, real provider throttling and concurrent stress testing were not executed.
 
