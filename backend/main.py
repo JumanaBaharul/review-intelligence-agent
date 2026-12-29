@@ -23,11 +23,13 @@ from backend.domain import (
     ID,
     Brand,
     Business,
+    Review,
     Revision,
     Root,
     Sign,
     Store,
     Submit,
+    hash_json,
     taxonomy,
 )
 from backend.excel import parse, workbook
@@ -304,6 +306,41 @@ def submit(req, x, ref=None):
 @api.post("/analyses", status_code=202)
 def analyze(req: Request, x: Submit) -> Job:
     return submit(req, x)
+
+
+@api.post("/analyses/{aid}/rescore", status_code=202)
+def rescore(req: Request, aid: str, x: Root) -> Job:
+    with session(req, "editor") as (c, a):
+        record = one(
+            c,
+            """select r.body review, z.body analysis from results z
+            join reviews r using(t,b,s,ref,rev)
+            join grants g using(t,b,s)
+            where z.id=:id and g.actor=:actor and z.t=:t""",
+            id=aid,
+            actor=a["actor"],
+            t=a["t"],
+        )
+        if not record:
+            fail(404)
+        prior = record["analysis"]
+        p = scope(c, a, prior["brand_id"], prior["store_id"])
+
+        def action():
+            if prior["overall_confidence"] is not None and all(
+                item["sentiment_confidence"] is not None for item in prior["attributes"]
+            ):
+                fail(409, "This analysis already has confidence scores.")
+            snap = snapshot(**profiles(c, p))
+            snap["origin"] = prior["provenance"]["origin"]
+            # Keep the incomplete result available for historical downloads.
+            snap["version"] = hash_json([snap["version"], "rescore", aid])
+            review = Review.model_validate(
+                dict(record["review"], business=snap["business"])
+            )
+            return enqueue(c, p, a["actor"], req.state.trace, snap, [(1, review, None)])
+
+        return mutate(c, a, req, x.model_dump(), action)
 
 
 @api.post("/reviews/{ref}/revisions", status_code=202)

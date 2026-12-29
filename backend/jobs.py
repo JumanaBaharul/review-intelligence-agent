@@ -264,7 +264,8 @@ def step(provider=infer, tenant=None):
                 r,
                 data,
                 "fixture" if provider != infer else MODEL,
-                "Imported" if r.source == "excel" else "Unknown",
+                x["snapshot"].get("origin")
+                or ("Imported" if r.source == "excel" else "Unknown"),
             )
         state = "succeeded" if result else "retry_wait" if delay else "failed"
         query(
