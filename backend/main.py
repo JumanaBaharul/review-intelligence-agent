@@ -475,7 +475,14 @@ def latest(c, p, sample):
         x["body"]
         for x in rows(
             c,
-            """select body from (select distinct on(ref) ref,body,created from results where t=:t and b=:b and s in (select jsonb_array_elements_text(cast(:stores as jsonb))) order by ref,rev desc,created desc) q order by created desc,ref""",
+            """select body from (
+                select distinct on(ref) ref, body, created from results
+                where t=:t and b=:b and s in (
+                    select jsonb_array_elements_text(cast(:stores as jsonb))
+                )
+                order by ref, rev desc, created desc,
+                    (body->>'processed_at')::timestamptz desc, id desc
+            ) q order by created desc, ref""",
             **p,
         )
         if sample is None

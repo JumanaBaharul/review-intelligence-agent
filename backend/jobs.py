@@ -187,7 +187,7 @@ def save(c, x, r, data, model=MODEL, origin="Unknown", recorded=None):
     Analysis.model_validate(body).check_review(r, x["t"])
     query(
         c,
-        "insert into results(t,b,s,id,ref,rev,version,body) values(:t,:b,:s,:id,:ref,:rev,:v,:body)",
+        "insert into results(t,b,s,id,ref,rev,version,body,created) values(:t,:b,:s,:id,:ref,:rev,:v,:body,clock_timestamp())",
         **scope,
         id=aid,
         body=body,
