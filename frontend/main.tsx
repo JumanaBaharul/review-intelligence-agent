@@ -2,7 +2,6 @@ import { reviewDate } from "./dates";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  ScanSearch,
   MessagesSquare,
   ChartNoAxesCombined,
   Network,
@@ -40,7 +39,7 @@ const nav = [
 function Logo() {
   return (
     <div className="logo">
-      <ScanSearch />
+      <img src="/reviewlens.svg" width="36" height="36" alt="" />
       ReviewLens <span>AI</span>
     </div>
   );

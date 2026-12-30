@@ -154,14 +154,6 @@ aside {
 .logo span {
   color: var(--blue);
 }
-.logo svg {
-  background: var(--blue);
-  color: white;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  padding: 6px;
-}
 nav {
   margin-top: 24px;
   display: grid;
